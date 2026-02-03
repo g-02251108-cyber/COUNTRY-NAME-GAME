@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flag Tilt Challenge!</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/facemesh"></script>
+    <style>
+        body { font-family: 'Comic Sans MS', sans-serif; text-align: center; background: #f0f8ff; overflow: hidden; }
+        #game-container { position: relative; height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        #flag-display { font-size: 150px; margin: 20px; transition: transform 0.3s; }
+        .options-container { display: flex; width: 100%; justify-content: space-around; font-size: 2.5rem; font-weight: bold; }
+        .option { padding: 20px; border-radius: 15px; background: white; border: 4px solid #333; min-width: 250px; transition: 0.2s; }
+        .highlight { background: #ffd700; transform: scale(1.1); border-color: #ff4500; }
+        #score-board { position: absolute; top: 20px; font-size: 1.5rem; background: #fff; padding: 10px; border-radius: 10px; }
+        #video { position: absolute; bottom: 10px; right: 10px; width: 150px; border-radius: 10px; transform: scaleX(-1); border: 2px solid #333; }
+        .celebration { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(255,255,255,0.9); z-index: 10; flex-direction: column; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="score-board">Points: <span id="points">0</span> | Round: <span id="round">1</span>/17</div>
+    
+    <div class="options-container">
+        <div id="left-opt" class="option">LEFT</div>
+        <div id="right-opt" class="option">RIGHT</div>
+    </div>
+
+    <div id="flag-display">🏳️</div>
+    <h2 id="feedback">Tilt your head to start!</h2>
+
+    <video id="video" autoplay></video>
+</div>
+
+<div id="celebration" class="celebration">
+    <h1>🎊 AMAZING JOB! 🎊</h1>
+    <p id="final-score" style="font-size: 2rem;"></p>
+    <p>You are a Flag Superstar! 🌟</p>
+    <button onclick="location.reload()" style="padding: 15px 30px; font-size: 1.5rem; cursor: pointer;">Play Again!</button>
+</div>
+
+<script>
+    const countries = [
+        { name: "Japan", flag: "🇯🇵", wrong: "China" },
+        { name: "Egypt", flag: "🇪🇬", wrong: "Turkey" },
+        { name: "United Kingdom", flag: "🇬🇧", wrong: "USA" },
+        { name: "United States of America", flag: "🇺🇸", wrong: "Mexico" },
+        { name: "Mexico", flag: "🇲🇽", wrong: "Italy" },
+        { name: "Spain", flag: "🇪🇸", wrong: "Mexico" },
+        { name: "Turkey", flag: "🇹🇷", wrong: "Pakistan" },
+        { name: "Australia", flag: "🇦🇺", wrong: "UK" },
+        { name: "Brazil", flag: "🇧🇷", wrong: "Spain" },
+        { name: "Italy", flag: "🇮🇹", wrong: "France" },
+        { name: "Indonesia", flag: "🇮🇩", wrong: "Thailand" },
+        { name: "Thailand", flag: "🇹🇭", wrong: "Laos" },
+        { name: "China", flag: "🇨🇳", wrong: "Japan" },
+        { name: "Laos", flag: "🇱🇦", wrong: "Thailand" },
+        { name: "India", flag: "🇮🇳", wrong: "Pakistan" },
+        { name: "Russia", flag: "🇷🇺", wrong: "USA" },
+        { name: "Pakistan", flag: "🇵🇰", wrong: "India" }
+    ];
+
+    let currentIdx = 0;
+    let score = 0;
+    let canAnswer = true;
+
+    async function setupCamera() {
+        const video = document.getElementById('video');
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = stream;
+        return new Promise(resolve => video.onloadedmetadata = () => resolve(video));
+    }
+
+    async function main() {
+        const video = await setupCamera();
+        const model = await facemesh.load();
+        
+        updateGame();
+
+        setInterval(async () => {
+            const predictions = await model.estimateFaces(video);
+            if (predictions.length > 0 && canAnswer) {
+                const keypoints = predictions[0].scaledMesh;
+                const nose = keypoints[5]; 
+                const leftEye = keypoints[33];
+                const rightEye = keypoints[263];
+
+                // Detect Tilt
+                const tilt = leftEye[1] - rightEye[1]; 
+
+                if (tilt > 15) handleAnswer('left');
+                else if (tilt < -15) handleAnswer('right');
+            }
+        }, 100);
+    }
+
+    function updateGame() {
+        if (currentIdx >= countries.length) {
+            showEnd();
+            return;
+        }
+        
+        const country = countries[currentIdx];
+        const isLeftCorrect = currentIdx % 2 === 0;
+        
+        document.getElementById('flag-display').innerText = country.flag;
+        document.getElementById('round').innerText = currentIdx + 1;
+        
+        if (isLeftCorrect) {
+            document.getElementById('left-opt').innerText = country.name;
+            document.getElementById('right-opt').innerText = country.wrong;
+        } else {
+            document.getElementById('left-opt').innerText = country.wrong;
+            document.getElementById('right-opt').innerText = country.name;
+        }
+    }
+
+    function handleAnswer(side) {
+        canAnswer = false;
+        const isLeftCorrect = currentIdx % 2 === 0;
+        const correctSide = isLeftCorrect ? 'left' : 'right';
+
+        if (side === correctSide) {
+            score += 10;
+            document.getElementById('points').innerText = score;
+            document.getElementById('feedback').innerText = "✅ BRILlIANT!";
+            document.getElementById(side + '-opt').style.background = "#2ecc71";
+        } else {
+            document.getElementById('feedback').innerText = "❌ OOPS! Keep going!";
+            document.getElementById(side + '-opt').style.background = "#e74c3c";
+        }
+
+        setTimeout(() => {
+            document.getElementById('left-opt').style.background = "white";
+            document.getElementById('right-opt').style.background = "white";
+            document.getElementById('feedback').innerText = "Tilt your head!";
+            currentIdx++;
+            canAnswer = true;
+            updateGame();
+        }, 1000);
+    }
+
+    function showEnd() {
+        document.getElementById('celebration').style.display = 'flex';
+        document.getElementById('final-score').innerText = `Your Score: ${score} / ${countries.length * 10}`;
+    }
+
+    main();
+</script>
+</body>
+</html>
